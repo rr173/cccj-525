@@ -1,6 +1,18 @@
 Unreleased
 ----------
 
+* Add opt-in gzip request-body reception for the Linux asyncio worker.
+  ``gzip_request_enabled`` / ``--gzip-request`` enables validation of a single
+  ``Content-Encoding: gzip`` request, including consecutive gzip members, and
+  ``gzip_request_max_size`` / ``--gzip-request-max-size`` sets the total
+  decompressed-byte limit. Valid bodies are spooled in bounded chunks and
+  replayed through the normal ASGI interface only after the complete upload
+  is valid and within the limit; the application sees no content encoding and
+  a rewritten ``Content-Length``. Invalid gzip data returns 400, an
+  over-limit body returns 413, and rejected or cancelled streams do not enter
+  the application while the HTTP/2 connection remains available to other
+  streams.
+
 * Add a per-mount runtime version switching mechanism for the Linux asyncio
   worker: ``hypercorn.mount_manager.MountManager`` is an ordered path-prefix
   dispatcher whose mounts own versioned ASGI generations with independent

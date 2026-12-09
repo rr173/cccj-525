@@ -121,6 +121,23 @@ def main(sys_args: list[str] | None = None) -> int:
         type=int,
     )
     parser.add_argument(
+        "--gzip-request",
+        action="store_true",
+        help="Enable streaming decompression of single gzip request bodies.",
+        default=sentinel,
+    )
+    parser.add_argument(
+        "--gzip-request-max-size",
+        "--gzip-request-max-body-size",
+        dest="gzip_request_max_size",
+        help=(
+            "Maximum decompressed gzip request body size in bytes; "
+            "setting this enables gzip request reception."
+        ),
+        default=sentinel,
+        type=int,
+    )
+    parser.add_argument(
         "--read-timeout",
         help="""Seconds to wait before timing out reads on TCP sockets""",
         default=sentinel,
@@ -300,6 +317,11 @@ def main(sys_args: list[str] | None = None) -> int:
         config.errorlog = args.error_logfile
     if args.graceful_timeout is not sentinel:
         config.graceful_timeout = args.graceful_timeout
+    if args.gzip_request is not sentinel:
+        config.gzip_request_enabled = args.gzip_request
+    if args.gzip_request_max_size is not sentinel:
+        config.gzip_request_max_size = args.gzip_request_max_size
+        config.gzip_request_enabled = True
     if args.read_timeout is not sentinel:
         config.read_timeout = args.read_timeout
     if args.group is not sentinel:

@@ -34,6 +34,7 @@ from .logging import Logger
 BYTES = 1
 OCTETS = 1
 SECONDS = 1.0
+DEFAULT_GZIP_REQUEST_MAX_SIZE = 128 * 1024 * 1024
 
 FilePath = bytes | os.PathLike | str
 SocketKind = int | socket.SocketKind
@@ -119,6 +120,11 @@ class Config:
     workers = 1
     wsgi_max_body_size = 16 * 1024 * 1024 * BYTES
 
+    # Gzip request-body reception is opt-in.  The limit applies to the total
+    # decompressed size of a request, including every consecutive gzip member.
+    _gzip_request_enabled: bool = False
+    _gzip_request_max_size: int = DEFAULT_GZIP_REQUEST_MAX_SIZE
+
     def set_cert_reqs(self, value: int) -> None:
         warnings.warn("Please use verify_mode instead", Warning)
         self.verify_mode = VerifyMode(value)
@@ -171,6 +177,65 @@ class Config:
     @root_path.setter
     def root_path(self, value: str) -> None:
         self._root_path = value.rstrip("/")
+
+    @property
+    def gzip_request_enabled(self) -> bool:
+        return self._gzip_request_enabled
+
+    @gzip_request_enabled.setter
+    def gzip_request_enabled(self, value: bool) -> None:
+        self._gzip_request_enabled = bool(value)
+
+    @property
+    def gzip_request(self) -> bool:
+        return self.gzip_request_enabled
+
+    @gzip_request.setter
+    def gzip_request(self, value: bool) -> None:
+        self.gzip_request_enabled = value
+
+    @property
+    def enable_gzip_request(self) -> bool:
+        return self.gzip_request_enabled
+
+    @enable_gzip_request.setter
+    def enable_gzip_request(self, value: bool) -> None:
+        self.gzip_request_enabled = value
+
+    @property
+    def gzip_request_max_size(self) -> int:
+        return self._gzip_request_max_size
+
+    @gzip_request_max_size.setter
+    def gzip_request_max_size(self, value: int) -> None:
+        max_size = int(value)
+        if max_size <= 0:
+            raise ValueError("gzip_request_max_size must be a positive number of bytes")
+        self._gzip_request_max_size = max_size
+
+    @property
+    def gzip_request_max_body_size(self) -> int:
+        return self.gzip_request_max_size
+
+    @gzip_request_max_body_size.setter
+    def gzip_request_max_body_size(self, value: int) -> None:
+        self.gzip_request_max_size = value
+
+    @property
+    def gzip_request_max_decompressed_size(self) -> int:
+        return self.gzip_request_max_size
+
+    @gzip_request_max_decompressed_size.setter
+    def gzip_request_max_decompressed_size(self, value: int) -> None:
+        self.gzip_request_max_size = value
+
+    @property
+    def gzip_max_body_size(self) -> int:
+        return self.gzip_request_max_size
+
+    @gzip_max_body_size.setter
+    def gzip_max_body_size(self, value: int) -> None:
+        self.gzip_request_max_size = value
 
     def create_ssl_context(self, *, ca_pem: bytes | None = None) -> SSLContext | None:
         if not self.ssl_enabled:

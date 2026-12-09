@@ -10,6 +10,7 @@ How to guides
    ca_rotation.rst
    configuring.rst
    dispatch_apps.rst
+   gzip_requests.rst
    http_https_redirect.rst
    logging.rst
    mount_switch.rst

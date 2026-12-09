@@ -92,7 +92,7 @@ bind                       ``-b``, ``--bind``            The TCP host/address to
 ca_certs                   ``--ca-certs``                Path to the SSL CA certificate file.
 ca_control_socket          ``--ca-control-socket``       Unix socket for the local client-CA
                                                          fingerprint and rotation API.
-ca_control_socket_mode     ``--ca-control-socket-mode``  Permission mode for the CA control      ``0600``
+ca_control_socket_mode     ``--ca-control-socket-mode``  Permission mode for the CA control              ``0600``
                                                          socket, as an octal integer.
 certfile                   ``--certfile``                Path to the SSL certificate file.
 ciphers                    ``--ciphers``                 Ciphers to use for the SSL setup.               ``ECDHE+AESGCM``
@@ -105,6 +105,10 @@ errorlog                   ``--error-logfile``           The target location for
 graceful_timeout           ``--graceful-timeout``        Time to wait after SIGTERM or Ctrl-C            3s
                                                          for any remaining requests (tasks) to
                                                          complete.
+gzip_request_enabled       ``--gzip-request``            Enable gzip request body decoding.              ``False``
+                                                         See :ref:`gzip_requests` for details.
+gzip_request_max_size      ``--gzip-request-max-size``   Maximum decompressed gzip body size.            128MiB
+                                                         Setting the CLI size option enables it.
 read_timeout               ``--read-timeout``            Seconds to wait before timing out reads         No timeout.
                                                          on TCP sockets.
 group                      ``-g``, ``--group``           Group to own any unix sockets.
@@ -150,7 +154,7 @@ max_requests_jitter        ``--max-requests-jitter``     This jitter causes the 
 mount_control_socket       ``--mount-control-socket``    Unix socket for the local mounted-application
                                                          version inspection and hot-switch API, see
                                                          :ref:`mount_switch`.
-mount_control_socket_mode  ``--mount-control-socket-mode`` Permission mode for the mount control        ``0600``
+mount_control_socket_mode  ``--mount-control-socket-mode`` Permission mode for the mount control            ``0600``
                                                          socket, as an octal integer.
 pid_path                   ``-p``, ``--pid``             Location to write the PID (Program ID) to.
 quic_bind                  ``--quic-bind``               The UDP/QUIC host/address to bind to. See

@@ -17,6 +17,12 @@ from .events import (
 )
 from ..ca_trust import ClientTrustDenied
 from ..config import Config
+from ..gzip_request import (
+    CHUNK_SIZE as GZIP_REPLAY_CHUNK_SIZE,
+    GzipRequestError,
+    GzipRequestGate,
+    is_gzip_content_encoding,
+)
 from ..typing import (
     AppWrapper,
     ASGISendEvent,
@@ -77,6 +83,7 @@ class HTTPStream:
         self.task_group = task_group
         self.peer_certificate = peer_certificate
         self.app_put: Callable[..., Awaitable[None]] | None = None
+        self.gzip_gate: GzipRequestGate | None = None
 
     @property
     def idle(self) -> bool:
@@ -121,22 +128,34 @@ class HTTPStream:
                 self.closed = True
                 return
 
-            if valid_server_name(self.config, event):
-                self.app_put = await self.task_group.spawn_app(
-                    self.app, self.config, self.scope, self.app_send
-                )
-            else:
+            if not valid_server_name(self.config, event):
                 await self._send_error_response(404)
                 self.closed = True
+            elif self._gzip_request_is_enabled(event.headers):
+                self.gzip_gate = GzipRequestGate(self.config.gzip_request_max_size)
+            else:
+                await self._spawn_application()
 
         elif isinstance(event, Body):
-            await self.app_put(
-                {"type": "http.request", "body": bytes(event.data), "more_body": True}
-            )
+            if self.gzip_gate is not None:
+                try:
+                    self.gzip_gate.feed(event.data)
+                except GzipRequestError as error:
+                    await self._reject_gzip_request(error)
+            else:
+                await self.app_put(
+                    {"type": "http.request", "body": bytes(event.data), "more_body": True}
+                )
         elif isinstance(event, EndBody):
-            await self.app_put({"type": "http.request", "body": b"", "more_body": False})
+            if self.gzip_gate is not None:
+                await self._complete_gzip_request()
+            else:
+                await self.app_put({"type": "http.request", "body": b"", "more_body": False})
         elif isinstance(event, StreamClosed):
             self.closed = True
+            if self.gzip_gate is not None:
+                self.gzip_gate.close()
+                self.gzip_gate = None
             if self.state != ASGIHTTPState.CLOSED:
                 await self.config.log.access(self.scope, None, time() - self.start_time)
             if self.app_put is not None:
@@ -255,6 +274,88 @@ class HTTPStream:
         await self.send(EndBody(stream_id=self.stream_id))
         self.state = ASGIHTTPState.CLOSED
         await self.config.log.access(self.scope, self.response, time() - self.start_time)
+        await self.send(StreamClosed(stream_id=self.stream_id))
+
+    def _gzip_request_is_enabled(self, headers: list[tuple[bytes, bytes]]) -> bool:
+        return self.config.gzip_request_enabled and is_gzip_content_encoding(headers)
+
+    async def _spawn_application(self) -> None:
+        self.app_put = await self.task_group.spawn_app(
+            self.app, self.config, self.scope, self.app_send
+        )
+
+    def _rewrite_gzip_headers(self, decompressed_size: int) -> None:
+        headers: list[tuple[bytes, bytes]] = []
+        content_length_replaced = False
+        for name, value in self.scope["headers"]:
+            lower_name = name.lower()
+            if lower_name == b"content-encoding":
+                # The ASGI application receives the decompressed representation.
+                continue
+            if lower_name == b"content-length":
+                if content_length_replaced:
+                    continue
+                headers.append((b"content-length", str(decompressed_size).encode("ascii")))
+                content_length_replaced = True
+            else:
+                headers.append((name, value))
+        self.scope["headers"] = headers
+
+    async def _complete_gzip_request(self) -> None:
+        gate = self.gzip_gate
+        if gate is None:
+            return
+
+        try:
+            decompressed_size = gate.finish()
+        except GzipRequestError as error:
+            await self._reject_gzip_request(error)
+            return
+
+        self.gzip_gate = None
+        self._rewrite_gzip_headers(decompressed_size)
+        app_put = await self.task_group.spawn_app(self.app, self.config, self.scope, self.app_send)
+        self.app_put = app_put
+
+        try:
+            while True:
+                chunk = gate.read(GZIP_REPLAY_CHUNK_SIZE)
+                if not chunk:
+                    break
+                await app_put({"type": "http.request", "body": chunk, "more_body": True})
+            await app_put({"type": "http.request", "body": b"", "more_body": False})
+        finally:
+            gate.close()
+
+    async def _reject_gzip_request(self, error: GzipRequestError) -> None:
+        gate = self.gzip_gate
+        self.gzip_gate = None
+        if gate is not None:
+            gate.close()
+
+        if self.state != ASGIHTTPState.REQUEST:
+            return
+
+        body = error.detail.encode("utf-8")
+        headers = [
+            (b"content-type", b"text/plain; charset=utf-8"),
+            (b"content-length", str(len(body)).encode("ascii")),
+        ]
+        await self.send(
+            Response(
+                stream_id=self.stream_id,
+                headers=headers,
+                status_code=error.status_code,
+            )
+        )
+        await self.send(Body(stream_id=self.stream_id, data=body))
+        await self.send(EndBody(stream_id=self.stream_id))
+        self.state = ASGIHTTPState.CLOSED
+        await self.config.log.access(
+            self.scope,
+            {"status": error.status_code, "headers": headers},
+            time() - self.start_time,
+        )
         await self.send(StreamClosed(stream_id=self.stream_id))
 
     def _authorize_client_trust(self) -> None:

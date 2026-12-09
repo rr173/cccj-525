@@ -263,10 +263,13 @@ class H2Protocol:
                 except KeyError:
                     # The stream already completed and was removed (for example
                     # the application responded before the request's terminal
-                    # data frame arrived). Drop the late frame instead of
-                    # failing the whole connection; other streams on the
-                    # connection must keep serving.
-                    pass
+                    # data frame arrived, or a gzip request was rejected).
+                    # Acknowledge the flow-controlled bytes anyway so a rejected
+                    # upload cannot exhaust the connection window and block
+                    # other streams on this connection.
+                    self.connection.acknowledge_received_data(
+                        event.flow_controlled_length, event.stream_id
+                    )
                 else:
                     await stream.handle(Body(stream_id=event.stream_id, data=event.data))
                     self.connection.acknowledge_received_data(
