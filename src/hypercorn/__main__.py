@@ -83,6 +83,29 @@ def main(sys_args: list[str] | None = None) -> int:
         type=_convert_socket_mode,
         default=sentinel,
     )
+    parser.add_argument(
+        "--path-control-socket",
+        help="Unix socket path for the local UDS listen-path-set inspection and "
+        "atomic online migration control API",
+        default=sentinel,
+    )
+    parser.add_argument(
+        "--path-control-socket-mode",
+        help="Octal permission mode for the UDS path-set control Unix socket (default 0600)",
+        type=_convert_socket_mode,
+        default=sentinel,
+    )
+    parser.add_argument(
+        "--uds-path-control-socket",
+        help="Alias for --path-control-socket: UDS path-set control API socket",
+        default=sentinel,
+    )
+    parser.add_argument(
+        "--uds-path-control-socket-mode",
+        help="Octal permission mode for the UDS path-set control socket (default 0600)",
+        type=_convert_socket_mode,
+        default=sentinel,
+    )
     parser.add_argument("--certfile", help="Path to the SSL certificate file", default=sentinel)
     parser.add_argument("--cert-reqs", help="See verify mode argument", type=int, default=sentinel)
     parser.add_argument("--ciphers", help="Ciphers to use for the SSL setup", default=sentinel)
@@ -297,6 +320,14 @@ def main(sys_args: list[str] | None = None) -> int:
         config.mount_control_socket = args.mount_control_socket
     if args.mount_control_socket_mode is not sentinel:
         config.mount_control_socket_mode = args.mount_control_socket_mode
+    if args.path_control_socket is not sentinel:
+        config.path_control_socket = args.path_control_socket
+    if args.path_control_socket_mode is not sentinel:
+        config.path_control_socket_mode = args.path_control_socket_mode
+    if args.uds_path_control_socket is not sentinel:
+        config.uds_path_control_socket = args.uds_path_control_socket
+    if args.uds_path_control_socket_mode is not sentinel:
+        config.uds_path_control_socket_mode = args.uds_path_control_socket_mode
     if args.certfile is not sentinel:
         config.certfile = args.certfile
     if args.cert_reqs is not sentinel:

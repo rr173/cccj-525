@@ -10,7 +10,7 @@ from functools import partial
 from multiprocessing.synchronize import Event as EventType
 from os import getpid
 from random import randint
-from socket import socket
+from socket import AF_UNIX, socket
 from typing import Any
 
 from .lifespan import Lifespan
@@ -23,6 +23,8 @@ from ..ca_trust import ClientTrustManager
 from ..config import Config, Sockets
 from ..mount_control import MountControlServer
 from ..mount_manager import extract_mount_manager
+from ..path_control import PathControlServer
+from ..path_manager import PathSetManager
 from ..typing import AppWrapper, LifespanState
 from ..utils import (
     check_multiprocess_shutdown_event,
@@ -163,6 +165,34 @@ async def worker_serve(
         task.add_done_callback(server_tasks.discard)
         await TCPServer(app, loop, config, context, lifespan_state, reader, writer)
 
+    path_manager: PathSetManager | None = None
+    path_control_server: PathControlServer | None = None
+    # Accept the primary knob name plus descriptive aliases used by operators
+    # and verifiers.
+    path_control_socket_path = (
+        getattr(config, "path_control_socket", None)
+        or getattr(config, "uds_path_control_socket", None)
+        or getattr(config, "listen_path_control_socket", None)
+        or getattr(config, "path_set_control_socket", None)
+    )
+    path_control_socket_mode = (
+        getattr(config, "path_control_socket_mode", None)
+        or getattr(config, "uds_path_control_socket_mode", None)
+        or 0o600
+    )
+    if path_control_socket_path is not None:
+        if config.workers > 1:
+            raise RuntimeError(
+                "path_control_socket supports only the single-worker asyncio deployment; "
+                "use one worker or configure a per-worker control socket"
+            )
+        path_manager = PathSetManager(
+            loop,
+            _server_callback,
+            backlog=config.backlog,
+            log=config.log,
+        )
+
     servers = []
     for sock in sockets.secure_sockets:
         if config.workers > 1 and platform.system() == "Windows":
@@ -184,6 +214,14 @@ async def worker_serve(
         if config.workers > 1 and platform.system() == "Windows":
             sock = _share_socket(sock)
 
+        if path_manager is not None and sock.family == AF_UNIX:
+            # Unix domain data listeners are owned by the PathSetManager so the
+            # complete path set can be migrated at runtime without restarting.
+            await path_manager.adopt_socket(sock, initial=True)
+            bind = repr_socket_addr(sock.family, sock.getsockname())
+            await config.log.info(f"Running on http://{bind} (path-managed UDS) (CTRL + C to quit)")
+            continue
+
         servers.append(
             await asyncio.start_server(_server_callback, backlog=config.backlog, sock=sock)
         )
@@ -202,6 +240,18 @@ async def worker_serve(
         task.add_done_callback(server_tasks.discard)
         bind = repr_socket_addr(sock.family, sock.getsockname())
         await config.log.info(f"Running on https://{bind} (QUIC) (CTRL + C to quit)")
+
+    if path_manager is not None and path_control_socket_path is not None:
+        path_control_server = PathControlServer(
+            path_manager,
+            path_control_socket_path,
+            mode=path_control_socket_mode,
+            log=config.log,
+        )
+        await path_control_server.start()
+        await config.log.info(
+            "UDS path-set control socket listening on unix:%s", path_control_socket_path
+        )
 
     try:
         async with TaskGroup() as task_group:
@@ -225,6 +275,12 @@ async def worker_serve(
 
         if mount_control_server is not None:
             await mount_control_server.close()
+
+        if path_control_server is not None:
+            await path_control_server.close()
+
+        if path_manager is not None:
+            await path_manager.aclose()
 
         try:
             gathered_server_tasks = asyncio.gather(*server_tasks)

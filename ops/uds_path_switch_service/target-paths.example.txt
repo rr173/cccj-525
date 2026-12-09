@@ -1,0 +1,15 @@
+# Complete TARGET listen-path set for the migration drill.
+#
+# One UDS path per line; blank lines and lines starting with '#' are ignored.
+# The first path is the SHARED path that is also in the starting set and must be
+# retained by every operation.  The other two are the new entry paths replacing
+# old-primary.sock.  Submit with:
+#
+#   ./ctl.sh apply --file target-paths.example.txt --json
+#
+# Paths must match the UDS_SWITCH_DIR used by run.sh (default
+# /tmp/hypercorn-uds-switch).  For a custom state directory, generate your own
+# file with the same three roles.
+/tmp/hypercorn-uds-switch/shared.sock
+/tmp/hypercorn-uds-switch/new-primary.sock
+/tmp/hypercorn-uds-switch/new-secondary.sock

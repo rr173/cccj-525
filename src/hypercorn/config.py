@@ -102,6 +102,13 @@ class Config:
     ca_control_socket_mode: int = 0o600
     mount_control_socket: str | None = None
     mount_control_socket_mode: int = 0o600
+    path_control_socket: str | None = None
+    path_control_socket_mode: int = 0o600
+    # Alternative knob names accepted by the asyncio worker wiring.
+    uds_path_control_socket: str | None = None
+    uds_path_control_socket_mode: int = 0o600
+    listen_path_control_socket: str | None = None
+    path_set_control_socket: str | None = None
     client_trust_manager: Any = None
     server_names: list[str] = []
     shutdown_timeout = 60 * SECONDS

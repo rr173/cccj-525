@@ -17,4 +17,5 @@ How to guides
    proxy_fix.rst
    server_names.rst
    statsd.rst
+   uds_path_switch.rst
    wsgi_apps.rst

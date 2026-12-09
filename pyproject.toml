@@ -61,6 +61,9 @@ hypercorn = "hypercorn.__main__:main"
 hypercorn-ca = "hypercorn.ca_cli:main"
 hypercorn-mount = "hypercorn.mount_cli:main"
 hypercorn-mounts = "hypercorn.mounts_cli:main"
+hypercorn-path = "hypercorn.path_cli:main"
+hypercorn-uds-path = "hypercorn.path_cli:main"
+hypercorn-pathctl = "hypercorn.path_cli:main"
 
 [tool.black]
 line-length = 100
