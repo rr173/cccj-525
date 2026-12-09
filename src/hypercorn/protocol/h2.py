@@ -258,12 +258,20 @@ class H2Protocol:
                 if self.keep_alive_requests > self.config.keep_alive_max_requests:
                     self.connection.close_connection()
             elif isinstance(event, h2.events.DataReceived):
-                await self.streams[event.stream_id].handle(
-                    Body(stream_id=event.stream_id, data=event.data)
-                )
-                self.connection.acknowledge_received_data(
-                    event.flow_controlled_length, event.stream_id
-                )
+                try:
+                    stream = self.streams[event.stream_id]
+                except KeyError:
+                    # The stream already completed and was removed (for example
+                    # the application responded before the request's terminal
+                    # data frame arrived). Drop the late frame instead of
+                    # failing the whole connection; other streams on the
+                    # connection must keep serving.
+                    pass
+                else:
+                    await stream.handle(Body(stream_id=event.stream_id, data=event.data))
+                    self.connection.acknowledge_received_data(
+                        event.flow_controlled_length, event.stream_id
+                    )
             elif isinstance(event, h2.events.StreamEnded):
                 try:
                     await self.streams[event.stream_id].handle(EndBody(stream_id=event.stream_id))

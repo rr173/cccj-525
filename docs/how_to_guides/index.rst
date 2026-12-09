@@ -12,6 +12,7 @@ How to guides
    dispatch_apps.rst
    http_https_redirect.rst
    logging.rst
+   mount_switch.rst
    proxy_fix.rst
    server_names.rst
    statsd.rst

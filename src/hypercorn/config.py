@@ -99,6 +99,8 @@ class Config:
     pid_path: str | None = None
     ca_control_socket: str | None = None
     ca_control_socket_mode: int = 0o600
+    mount_control_socket: str | None = None
+    mount_control_socket_mode: int = 0o600
     client_trust_manager: Any = None
     server_names: list[str] = []
     shutdown_timeout = 60 * SECONDS

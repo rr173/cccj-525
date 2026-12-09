@@ -36,3 +36,9 @@ which can then be served by hypercorn,
 .. code-block:: shell
 
     $ hypercorn module:dispatcher_app
+
+To replace the application behind one mount at runtime -- for example to roll
+a faulty reports mount back to a configured standby without restarting the
+worker or disconnecting in-flight downloads -- use
+:class:`hypercorn.mount_manager.MountManager` and its local control socket,
+see :ref:`mount_switch`.

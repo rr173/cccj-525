@@ -147,6 +147,11 @@ max_requests               ``--max-requests``            Maximum number of reque
 max_requests_jitter        ``--max-requests-jitter``     This jitter causes the max-requests per worker  0
                                                          to be randomized by
                                                          ``randint(0, max_requests_jitter)``
+mount_control_socket       ``--mount-control-socket``    Unix socket for the local mounted-application
+                                                         version inspection and hot-switch API, see
+                                                         :ref:`mount_switch`.
+mount_control_socket_mode  ``--mount-control-socket-mode`` Permission mode for the mount control        ``0600``
+                                                         socket, as an octal integer.
 pid_path                   ``-p``, ``--pid``             Location to write the PID (Program ID) to.
 quic_bind                  ``--quic-bind``               The UDP/QUIC host/address to bind to. See
                                                          *bind* for formatting options.

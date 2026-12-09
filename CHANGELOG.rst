@@ -1,6 +1,22 @@
 Unreleased
 ----------
 
+* Add a per-mount runtime version switching mechanism for the Linux asyncio
+  worker: ``hypercorn.mount_manager.MountManager`` is an ordered path-prefix
+  dispatcher whose mounts own versioned ASGI generations with independent
+  lifespan state.  A switch starts the standby lifespan and requires an
+  explicit ``lifespan.startup.complete`` before atomically publishing it;
+  startup failure or timeout leaves the current version serving and the
+  switch can be retried.  The previous generation keeps serving requests
+  already dispatched to it and receives exactly one ``lifespan.shutdown``
+  only after all its responses are sent and its application calls end.  New
+  streams on existing HTTP/2 connections use the active version, and other
+  mounts are unaffected.  A local Unix-socket HTTP control API
+  (``hypercorn.mount_control.MountControlServer``), the ``hypercorn-mount``
+  CLI (``hypercorn.mount_cli``) and the ``mount_control_socket`` /
+  ``--mount-control-socket`` configuration wire the workflow into
+  ``worker_serve``.
+
 * Add a local Unix-socket control API and ``hypercorn-ca`` command for
   querying SHA-256 client CA fingerprints and atomically rotating the
   active mutual-TLS trust store in a single asyncio worker. New HTTP/2

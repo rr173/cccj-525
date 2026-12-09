@@ -21,6 +21,8 @@ from .worker_context import WorkerContext
 from ..ca_control import CaControlServer
 from ..ca_trust import ClientTrustManager
 from ..config import Config, Sockets
+from ..mount_control import MountControlServer
+from ..mount_manager import extract_mount_manager
 from ..typing import AppWrapper, LifespanState
 from ..utils import (
     check_multiprocess_shutdown_event,
@@ -112,6 +114,31 @@ async def worker_serve(
             "Client CA control socket listening on unix:%s", config.ca_control_socket
         )
 
+    mount_control_server: MountControlServer | None = None
+    if config.mount_control_socket is not None:
+        if config.workers > 1:
+            raise RuntimeError(
+                "mount_control_socket supports only the single-worker asyncio deployment; "
+                "use one worker or configure a per-worker control socket"
+            )
+        mount_manager = extract_mount_manager(app)
+        if mount_manager is None:
+            raise RuntimeError(
+                "mount_control_socket requires the served ASGI application to be a "
+                "MountManager (or an ASGIWrapper around one)"
+            )
+        mount_manager.set_logger(config.log)
+        mount_control_server = MountControlServer(
+            mount_manager,
+            config.mount_control_socket,
+            mode=config.mount_control_socket_mode,
+            log=config.log,
+        )
+        await mount_control_server.start()
+        await config.log.info(
+            "Mount control socket listening on unix:%s", config.mount_control_socket
+        )
+
     if sockets is None:
         sockets = config.create_sockets()
 
@@ -195,6 +222,9 @@ async def worker_serve(
 
         if ca_control_server is not None:
             await ca_control_server.close()
+
+        if mount_control_server is not None:
+            await mount_control_server.close()
 
         try:
             gathered_server_tasks = asyncio.gather(*server_tasks)
