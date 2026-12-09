@@ -18,6 +18,8 @@ from .statsd import StatsdLogger
 from .tcp_server import TCPServer
 from .udp_server import UDPServer
 from .worker_context import WorkerContext
+from ..ca_control import CaControlServer
+from ..ca_trust import ClientTrustManager
 from ..config import Config, Sockets
 from ..typing import AppWrapper, LifespanState
 from ..utils import (
@@ -88,12 +90,38 @@ async def worker_serve(
         if exception is not None:
             raise exception
 
+    trust_manager: ClientTrustManager | None = None
+    ca_control_server: CaControlServer | None = None
+    if config.ca_control_socket is not None:
+        if not config.ssl_enabled:
+            raise RuntimeError("ca_control_socket requires an SSL/TLS enabled configuration")
+        if config.workers > 1:
+            raise RuntimeError(
+                "ca_control_socket supports only the single-worker asyncio deployment; "
+                "use one worker or configure a per-worker control socket"
+            )
+        trust_manager = ClientTrustManager(config)
+        config.client_trust_manager = trust_manager
+        ca_control_server = CaControlServer(
+            trust_manager,
+            config.ca_control_socket,
+            mode=config.ca_control_socket_mode,
+        )
+        await ca_control_server.start()
+        await config.log.info(
+            "Client CA control socket listening on unix:%s", config.ca_control_socket
+        )
+
     if sockets is None:
         sockets = config.create_sockets()
 
     ssl_handshake_timeout = None
     if config.ssl_enabled:
-        ssl_context = config.create_ssl_context()
+        ssl_context = (
+            trust_manager.dynamic_context
+            if trust_manager is not None
+            else config.create_ssl_context()
+        )
         ssl_handshake_timeout = config.ssl_handshake_timeout
 
     max_requests = None
@@ -164,6 +192,9 @@ async def worker_serve(
         for server in servers:
             server.close()
             await server.wait_closed()
+
+        if ca_control_server is not None:
+            await ca_control_server.close()
 
         try:
             gathered_server_tasks = asyncio.gather(*server_tasks)

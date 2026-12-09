@@ -97,6 +97,9 @@ class Config:
     max_requests: int | None = None
     max_requests_jitter: int = 0
     pid_path: str | None = None
+    ca_control_socket: str | None = None
+    ca_control_socket_mode: int = 0o600
+    client_trust_manager: Any = None
     server_names: list[str] = []
     shutdown_timeout = 60 * SECONDS
     ssl_handshake_timeout = 60 * SECONDS
@@ -167,7 +170,7 @@ class Config:
     def root_path(self, value: str) -> None:
         self._root_path = value.rstrip("/")
 
-    def create_ssl_context(self) -> SSLContext | None:
+    def create_ssl_context(self, *, ca_pem: bytes | None = None) -> SSLContext | None:
         if not self.ssl_enabled:
             return None
 
@@ -184,7 +187,10 @@ class Config:
                 password=self.keyfile_password,
             )
 
-        if self.ca_certs is not None:
+        if ca_pem is not None:
+            # OpenSSL treats bytes cadata as DER; PEM bundles must be passed as text.
+            context.load_verify_locations(cadata=ca_pem.decode("utf-8"))
+        elif self.ca_certs is not None:
             context.load_verify_locations(self.ca_certs)
         if self.verify_mode is not None:
             context.verify_mode = self.verify_mode

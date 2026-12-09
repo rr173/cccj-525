@@ -52,6 +52,25 @@ def main(sys_args: list[str] | None = None) -> int:
         action="append",
     )
     parser.add_argument("--ca-certs", help="Path to the SSL CA certificate file", default=sentinel)
+    parser.add_argument(
+        "--ca-control-socket",
+        help="Unix socket path for the local client-CA fingerprint and rotation control API",
+        default=sentinel,
+    )
+
+    def _convert_socket_mode(value: str) -> int:
+        try:
+            return int(value, 0)
+        except ValueError:
+            # Accept the traditional leading-zero octal form, e.g. 0600.
+            return int(value, 8)
+
+    parser.add_argument(
+        "--ca-control-socket-mode",
+        help="Octal permission mode for the CA control Unix socket (default 0600)",
+        type=_convert_socket_mode,
+        default=sentinel,
+    )
     parser.add_argument("--certfile", help="Path to the SSL certificate file", default=sentinel)
     parser.add_argument("--cert-reqs", help="See verify mode argument", type=int, default=sentinel)
     parser.add_argument("--ciphers", help="Ciphers to use for the SSL setup", default=sentinel)
@@ -241,6 +260,10 @@ def main(sys_args: list[str] | None = None) -> int:
         config.backlog = args.backlog
     if args.ca_certs is not sentinel:
         config.ca_certs = args.ca_certs
+    if args.ca_control_socket is not sentinel:
+        config.ca_control_socket = args.ca_control_socket
+    if args.ca_control_socket_mode is not sentinel:
+        config.ca_control_socket_mode = args.ca_control_socket_mode
     if args.certfile is not sentinel:
         config.certfile = args.certfile
     if args.cert_reqs is not sentinel:

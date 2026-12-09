@@ -1,3 +1,12 @@
+Unreleased
+----------
+
+* Add a local Unix-socket control API and ``hypercorn-ca`` command for
+  querying SHA-256 client CA fingerprints and atomically rotating the
+  active mutual-TLS trust store in a single asyncio worker. New HTTP/2
+  streams on existing connections are rechecked against the active trust,
+  while requests already admitted to the application continue normally.
+
 0.18.0 2025-11-08
 -----------------
 

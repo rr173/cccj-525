@@ -21,6 +21,7 @@ from wsproto.handshake import server_extensions_handshake, WEBSOCKET_VERSION
 from wsproto.utilities import generate_accept_token, LocalProtocolError, split_comma_header
 
 from .events import Body, Data, EndBody, EndData, Event, Request, Response, StreamClosed
+from ..ca_trust import ClientTrustDenied
 from ..config import Config
 from ..typing import (
     AppWrapper,
@@ -174,6 +175,7 @@ class WSStream:
         server: tuple[str, int] | None,
         send: Callable[[Event], Awaitable[None]],
         stream_id: int,
+        peer_certificate: bytes | None = None,
     ) -> None:
         self.app = app
         self.app_put: Callable | None = None
@@ -192,6 +194,7 @@ class WSStream:
         self.start_time: float
         self.state = ASGIWebsocketState.HANDSHAKE
         self.stream_id = stream_id
+        self.peer_certificate = peer_certificate
 
         self.connection: Connection
         self.handshake: Handshake
@@ -223,6 +226,13 @@ class WSStream:
                 "subprotocols": self.handshake.subprotocols or [],
                 "extensions": {"websocket.http.response": {}},
             }
+
+            try:
+                self._authorize_client_trust()
+            except ClientTrustDenied as error:
+                await self._send_trust_denied(error)
+                self.closed = True
+                return
 
             if not valid_server_name(self.config, event):
                 await self._send_error_response(404)
@@ -324,6 +334,32 @@ class WSStream:
                 if self.connection.state == ConnectionState.REMOTE_CLOSING:
                     await self._send_wsproto_event(event.response())
                 await self.send(StreamClosed(stream_id=self.stream_id))
+
+    def _authorize_client_trust(self) -> None:
+        manager = getattr(self.config, "client_trust_manager", None)
+        if manager is not None:
+            manager.authorize_peer_certificate(self.peer_certificate)
+
+    async def _send_trust_denied(self, error: ClientTrustDenied) -> None:
+        status_code = 403
+        body = f"403 Forbidden: {error}\n".encode("utf-8")
+        headers = [
+            (b"content-type", b"text/plain; charset=utf-8"),
+            (b"content-length", str(len(body)).encode("ascii")),
+            (b"connection", b"close"),
+            (b"x-hypercorn-client-trust", b"denied"),
+        ]
+        await self.send(
+            Response(stream_id=self.stream_id, status_code=status_code, headers=headers)
+        )
+        await self.send(Body(stream_id=self.stream_id, data=body))
+        await self.send(EndBody(stream_id=self.stream_id))
+        self.state = ASGIWebsocketState.HTTPCLOSED
+        await self.config.log.access(
+            self.scope,
+            {"status": status_code, "headers": headers},
+            time() - self.start_time,
+        )
 
     async def _send_error_response(self, status_code: int) -> None:
         await self.send(

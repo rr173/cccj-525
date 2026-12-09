@@ -47,9 +47,16 @@ class TCPServer:
             client = parse_socket_addr(socket.family, socket.getpeername())
             server = parse_socket_addr(socket.family, socket.getsockname())
             ssl_object = self.writer.get_extra_info("ssl_object")
+            peer_certificate: bytes | None = None
             if ssl_object is not None:
-                ssl = True
+                get_peer_certificate = getattr(ssl_object, "getpeercert", None)
+                if callable(get_peer_certificate):
+                    try:
+                        peer_certificate = get_peer_certificate(binary_form=True)
+                    except SSLError:
+                        peer_certificate = None
                 alpn_protocol = ssl_object.selected_alpn_protocol()
+                ssl = True
             else:
                 ssl = False
                 alpn_protocol = "http/1.1"
@@ -67,6 +74,7 @@ class TCPServer:
                     server,
                     self.protocol_send,
                     alpn_protocol,
+                    peer_certificate,
                 )
                 await self.protocol.initiate()
                 await self.idle_task.restart(task_group, self._idle_timeout)

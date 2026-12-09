@@ -9,6 +9,9 @@ class MockSSLObject:
     def selected_alpn_protocol(self) -> str:
         return "h2"
 
+    def getpeercert(self, binary_form: bool = False) -> bytes | None:
+        return None
+
 
 class MemoryReader:
     def __init__(self) -> None:

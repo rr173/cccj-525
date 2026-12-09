@@ -26,6 +26,7 @@ license = {text = "MIT"}
 readme = "README.rst"
 repository = "https://github.com/pgjones/hypercorn/"
 dependencies = [
+    "cryptography >= 42.0.0",
     "exceptiongroup >= 1.1.0; python_version < '3.11'",
     "h11",
     "h2 >= 4.3.0",
@@ -57,6 +58,7 @@ dev = [
 
 [project.scripts]
 hypercorn = "hypercorn.__main__:main"
+hypercorn-ca = "hypercorn.ca_cli:main"
 
 [tool.black]
 line-length = 100

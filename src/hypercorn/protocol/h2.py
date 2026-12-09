@@ -90,6 +90,7 @@ class H2Protocol:
         client: tuple[str, int] | None,
         server: tuple[str, int] | None,
         send: Callable[[Event], Awaitable[None]],
+        peer_certificate: bytes | None = None,
     ) -> None:
         self.app = app
         self.client = client
@@ -98,6 +99,7 @@ class H2Protocol:
         self.context = context
         self.task_group = task_group
         self.connection_state = connection_state
+        self.peer_certificate = peer_certificate
 
         self.connection = h2.connection.H2Connection(
             config=h2.config.H2Configuration(client_side=False, header_encoding=None)
@@ -334,6 +336,7 @@ class H2Protocol:
                 self.server,
                 self.stream_send,
                 request.stream_id,
+                self.peer_certificate,
             )
         else:
             self.streams[request.stream_id] = HTTPStream(
@@ -346,6 +349,7 @@ class H2Protocol:
                 self.server,
                 self.stream_send,
                 request.stream_id,
+                self.peer_certificate,
             )
         self.stream_buffers[request.stream_id] = StreamBuffer(self.context.event_class)
         try:

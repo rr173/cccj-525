@@ -90,6 +90,10 @@ bind                       ``-b``, ``--bind``            The TCP host/address to
                                                          unix:/tmp/socket or fd://33
                                                          respectively.
 ca_certs                   ``--ca-certs``                Path to the SSL CA certificate file.
+ca_control_socket          ``--ca-control-socket``       Unix socket for the local client-CA
+                                                         fingerprint and rotation API.
+ca_control_socket_mode     ``--ca-control-socket-mode``  Permission mode for the CA control      ``0600``
+                                                         socket, as an octal integer.
 certfile                   ``--certfile``                Path to the SSL certificate file.
 ciphers                    ``--ciphers``                 Ciphers to use for the SSL setup.               ``ECDHE+AESGCM``
 debug                      ``--debug``                   Enable debug mode, i.e. extra logging           ``False``
